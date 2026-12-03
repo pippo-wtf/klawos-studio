@@ -18,7 +18,8 @@ export function layerName(draft,index){const value=draft?.projectDocument?.metad
 // Per-layer key names are Mac-only labels in projectDocument.metadata.keyNames ({"<layer>":{"<inputID>":"name"}}).
 // They never touch hardware, so changes() ignores them and no keyboard save is needed.
 export const keyNameLimit=24;
-export function cleanKeyName(value){return String(value??'').replaceAll('\0','').trim().slice(0,keyNameLimit).trim();}
+// Drop control characters and cut by whole characters (code points), matching the Python and Swift validators.
+export function cleanKeyName(value){return Array.from(String(value??'').replace(/[\u0000-\u001f\u007f-\u009f]/g,'').trim()).slice(0,keyNameLimit).join('').trim();}
 export function customKeyName(draft,layer,id){const value=draft?.projectDocument?.metadata?.keyNames?.[String(layer)]?.[id];return typeof value==='string'?cleanKeyName(value):'';}
 export function setCustomKeyName(draft,layer,id,value){
   const name=cleanKeyName(value),key=String(layer);

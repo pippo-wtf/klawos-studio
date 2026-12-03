@@ -90,3 +90,10 @@ test('synced key names from another Mac reach the draft, and focus on a Name fie
  assert.deepEqual(c.draft.projectDocument.metadata.keyNames,{'1':{'key:1:1':'Remote'}});assert.ok(requests.includes('saveDraft'));
  requests.length=0;await c.refreshSyncedSettings();assert.ok(!requests.includes('saveDraft'),'identical names do not resave');
 });
+
+test('key names drop control characters and never split an emoji',async()=>{
+ const {cleanKeyName}=await import('../../ui/state.mjs');
+ assert.equal(cleanKeyName('\x1c'),'');assert.equal(cleanKeyName('\x85 Mail\x1f'),'Mail');
+ const name=cleanKeyName('a'+'😀'.repeat(30));
+ assert.equal(Array.from(name).length,keyNameLimit);assert.ok(name.isWellFormed());
+});
