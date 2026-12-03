@@ -89,7 +89,7 @@ test('app inspector hides hardware controls and updates immediately when the act
  draft.hardware.layout[0][0][0]='KC_F13';const before=structuredClone(draft);
  const element=(tag,text='')=>{let value;return {tag,textContent:text,children:[],append(...children){this.children.push(...children)},replaceChildren(...children){this.children=children},setAttribute(name,value){this[name]=value},get value(){return value??this.children.find(n=>n.tag==='option')?.value??''},set value(next){value=String(next)}}};
  const aside=element('aside'),workspace={classList:{toggle(){}}};let editor,updates=0;
- const c={draft,layer:0,selected:'key:0:0',tab:'Keymap',stopChord:null,buttonBinding,buttonLabel,getControl,setControl,viewer:null,catalog:{keys:[]},layerNames:['Work'],layerName:()=> 'Work',
+ const c={draft,layer:0,selected:'key:0:0',tab:'Keymap',stopChord:null,buttonBinding,buttonLabel,getControl,setControl,viewer:null,catalog:{keys:[]},layerNames:['Work'],layerName:()=> 'Work',customKeyName:()=>'',setCustomKeyName:()=>'',keyNameLimit:24,input:value=>Object.assign(element('input',value),{dataset:{}}),
   ...bindings,...presets,...layerActions,keyName,appName,structuredClone,request:async op=>op==='actionCatalog'?{apps:[{name:'Codex',bundleID:'com.openai.codex'}],keys:[{keyCode:11,name:'B'}]}:{},node:element,actionRow:parent=>parent,$:()=>aside,document:{querySelector:()=>workspace,createElement:element},controlLabel:()=> 'Key 1',displayKey:x=>x,message(){},changed(){},updateControlLabels(){updates++},
   keyInput:value=>element('input',value),label:(text,field,parent)=>parent.append(element('label',text),field),
   recordShortcut:(parent,title)=>parent.append(element('button',title)),button:(title,action,parent)=>parent.append(element('button',title))};

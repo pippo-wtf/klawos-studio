@@ -14,3 +14,19 @@ export function discardDraft(draft){const clean=createDraft(draft.base);clean.pr
 export function restoreDraft(snapshot,profiles,saved){const fresh=createDraft(snapshot);fresh.profiles=structuredClone(profiles);fresh.baseProfiles=structuredClone(profiles);if(saved?.base?.identity?.uid!==snapshot.identity.uid)return fresh;if(!changes(saved).length){if(saved.projectDocument)fresh.projectDocument=structuredClone(saved.projectDocument);return fresh;}const restored=structuredClone(saved);restored.base.metadata=structuredClone(snapshot.metadata);return restored;}
 
 export function layerName(draft,index){const value=draft?.projectDocument?.metadata?.layerNames?.[index];return typeof value==='string'&&value.trim()?value.trim().slice(0,80):layerNames[index];}
+
+// Per-layer key names are Mac-only labels in projectDocument.metadata.keyNames ({"<layer>":{"<inputID>":"name"}}).
+// They never touch hardware, so changes() ignores them and no keyboard save is needed.
+export const keyNameLimit=24;
+// Drop control characters and cut by whole characters (code points), matching the Python and Swift validators.
+export function cleanKeyName(value){return Array.from(String(value??'').replace(/[\u0000-\u001f\u007f-\u009f]/g,'').trim()).slice(0,keyNameLimit).join('').trim();}
+export function customKeyName(draft,layer,id){const value=draft?.projectDocument?.metadata?.keyNames?.[String(layer)]?.[id];return typeof value==='string'?cleanKeyName(value):'';}
+export function setCustomKeyName(draft,layer,id,value){
+  const name=cleanKeyName(value),key=String(layer);
+  draft.projectDocument??={};const metadata=draft.projectDocument.metadata??={};
+  const all=metadata.keyNames&&typeof metadata.keyNames==='object'&&!Array.isArray(metadata.keyNames)?metadata.keyNames:{};
+  const names={...(all[key]??{})};if(name)names[id]=name;else delete names[id];
+  if(Object.keys(names).length)all[key]=names;else delete all[key];
+  // Keep an empty object (not a missing field) so clearing the last name still syncs to other Macs.
+  metadata.keyNames=all;return name;
+}

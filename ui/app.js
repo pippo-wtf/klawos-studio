@@ -4,7 +4,7 @@ import {liveLighting} from './live-lighting.mjs';
 import {lightingEffectName,lightingHint} from './lighting-effects.mjs';
 import {buttonBinding,buttonLabel,tabLabel,combinationName,controlName,keyName,macroLabels,replacementLabels,settingLabel,settingGroup,changeTitle,reviewRows,parseKeyChoice} from './copy.mjs';
 import {request} from './bridge.js';
-import {createDraft,discardDraft,restoreDraft,setControl,getControl,changes,controlIDs,layerNames,layerName} from './state.mjs';
+import {createDraft,discardDraft,restoreDraft,setControl,getControl,changes,controlIDs,layerNames,layerName,customKeyName,setCustomKeyName,keyNameLimit} from './state.mjs';
 import {actionEditor,helperPanel,appCatalog} from './host-actions.js';
 import {securityPanel,matrixPanel} from './device-tools.js';
 import {mountBoard} from './board-viewer.js';
@@ -36,8 +36,13 @@ function displayControl(id){return buttonLabel(draft,layer,id,layerNames.map((_,
 function renderInspector(){
  const aside=$('inspector'),visible=tab==='Keymap'&&!!draft;aside.hidden=!visible;document.querySelector('.workspace').classList.toggle('without-inspector',!visible);aside.replaceChildren();if(!visible)return;
  const target=draft,inputID=selected,targetLayer=layer;
- aside.append(node('p',`Editing layer: ${layerName(target,targetLayer)}. The keyboard stays on its own active layer.`,{class:'hint'}),node('p','SELECTED BUTTON',{class:'eyebrow'}),node('h2',controlLabel(inputID)));
+ aside.append(node('p',`Editing layer: ${layerName(target,targetLayer)}. The keyboard stays on its own active layer.`,{class:'hint'}),node('p','SELECTED BUTTON',{class:'eyebrow'}));
+ // Custom names are per layer and Mac-only: they autosave like layer names and never need a keyboard save.
+ const headingText=()=>{const name=customKeyName(target,targetLayer,inputID);return name?`${name} · ${controlLabel(inputID)}`:controlLabel(inputID)};
+ const heading=node('h2',headingText());aside.append(heading);
  const summary=node('p',displayControl(inputID));aside.append(summary);
+ const nameField=input(customKeyName(target,targetLayer,inputID),'text',value=>{nameField.value=setCustomKeyName(target,targetLayer,inputID,value);heading.textContent=headingText();changed();updateControlLabels()});
+ nameField.maxLength=keyNameLimit;nameField.placeholder='Name this button (optional)';nameField.dataset.keyName=inputID;label('Name',nameField,aside);
  const test=node('div','',{class:'button-test'});
  const afterEdit=()=>{stopChord?.();changed();updateControlLabels();summary.textContent=displayControl(inputID);drawTest()};
  function keyboardEditor(parent,value,commit,{pending=false}={}){
@@ -96,7 +101,7 @@ function recordShortcut(parent,title,maxKeys,onCapture,options={}){
   return session.start();
  }
 }
-function updateControlLabels(){document.querySelectorAll('[data-control]').forEach(b=>{const id=b.dataset.control;b.textContent=(id==='key:0:3'?'◉ ':id.startsWith('encoder')?'↻ ':'')+displayControl(id);b.title=controlLabel(id);b.setAttribute('aria-label',controlLabel(id)+': '+displayControl(id));});}
+function updateControlLabels(){document.querySelectorAll('[data-control]').forEach(b=>{const id=b.dataset.control,action=(id==='key:0:3'?'◉ ':id.startsWith('encoder')?'↻ ':'')+displayControl(id),name=customKeyName(draft,layer,id);if(name)b.replaceChildren(node('span',name,{class:'control-name'}),node('span',action,{class:'control-action'}));else b.textContent=action;b.title=name?`${name} · ${controlLabel(id)}`:controlLabel(id);b.setAttribute('aria-label',controlLabel(id)+': '+(name?name+', ':'')+displayControl(id));});}
 function updateLayerLabels(){
  for(const option of $('layer').options)option.textContent=layerName(draft,Number(option.value));
  $('layer-names').textContent=layerNames.map((_,i)=>layerName(draft,i)).join(' · ');
@@ -152,9 +157,10 @@ function renderSettings(content){
  for(const tab of catalog.settings.tabs){const supported=tab.fields.filter(f=>Object.hasOwn(draft.hardware.settings,String(f.qsid)));if(!supported.length)continue;const card=node('div','',{class:'card'});card.append(node('h3',settingGroup(tab.name)));for(const f of supported){const row=node('div','',{class:'setting'});const value=draft.hardware.settings[f.qsid];if(f.type==='boolean'){const check=input('','checkbox');check.checked=!!(value&(1<<f.bit));check.onchange=()=>{const old=draft.hardware.settings[f.qsid];draft.hardware.settings[f.qsid]=check.checked?old|(1<<f.bit):old&~(1<<f.bit);changed()};label(settingLabel(f),check,row);}else{const field=input(value,'number',v=>{draft.hardware.settings[f.qsid]=v;changed()});if(f.min!==undefined)field.min=f.min;if(f.max!==undefined)field.max=f.max;label(settingLabel(f),field,row)}card.append(row)}content.append(card)}}
 function renderDevice(content){const exports=actionRow(content);button('Export for Vial',async()=>{await request('export',{...draft,format:'vil'});message('Vial file exported. To include Mac actions and layer names, use Export project.');},exports);button('Export support info',async()=>{const helper=await request('helperStatus');await request('diagnostics',{capabilities:draft.base.capabilities,permissions:helper.permissions,helperState:helper.state});message('Support info exported. It does not include your key assignments, macro text, or file locations.');},exports);const card=node('div','',{class:'card'});content.append(card);const i=draft.base.identity,c=draft.base.capabilities;for(const [k,v] of Object.entries({'Keyboard ID':i.uid,'Vial version':i.vialProtocol,'Layers':c.layers,'Key grid':`${c.rows} × ${c.cols}`,'Macros':c.macroSlots,'Macro storage':`${c.macroBytes} bytes`,'Tap & hold actions':c.tapDanceSlots,'Key combinations':c.comboSlots,'Key replacements':c.keyOverrideSlots,'Alternate repeat':c.altRepeatSlots===0?'Not supported':c.altRepeatSlots})){const row=node('div','',{class:'stat'});row.append(node('span',k),node('code',String(v)));card.append(row)}card.append(node('p','Choosing a layer here only changes what you edit. Use the knob to switch layers on the keyboard.',{class:'hint'}));content.append(node('p','Firmware updates and factory reset are not available in this version.',{class:'disabled-note'}));}
 async function refreshSyncedSettings(){
- if(!draft||draftSavePending||document.activeElement?.dataset?.layerName!==undefined||writing||stopChord||recordingMacro||changes(draft).length)return;
+ const typingName=()=>{const data=document.activeElement?.dataset;return data?.layerName!==undefined||data?.keyName!==undefined};
+ if(!draft||draftSavePending||typingName()||writing||stopChord||recordingMacro||changes(draft).length)return;
  const target=draft,generation=editGeneration;
- const current=()=>draft===target&&editGeneration===generation&&!draftSavePending&&document.activeElement?.dataset?.layerName===undefined&&!writing&&!stopChord&&!recordingMacro&&!changes(target).length;
+ const current=()=>draft===target&&editGeneration===generation&&!draftSavePending&&!typingName()&&!writing&&!stopChord&&!recordingMacro&&!changes(target).length;
  const sync=await request('syncStatus');if(!current())return;
  if(sync.status.includes('conflict')||sync.status.includes('could not')){message(sync.status,true);return;}
  if(sync.status!=='Settings are synced with iCloud.')return;
@@ -162,9 +168,14 @@ async function refreshSyncedSettings(){
  const names=sync.layerNames;
  const profileChanged=JSON.stringify(target.profiles)!==JSON.stringify(profiles);
  const nameChanged=names.length&&JSON.stringify(target.projectDocument?.metadata?.layerNames)!==JSON.stringify(names);
- if(!profileChanged&&!nameChanged)return;
+ // Key names arrive only once a Mac has synced them; compare with sorted keys because Swift reorders dictionaries.
+ const sorted=value=>value&&typeof value==='object'&&!Array.isArray(value)?Object.fromEntries(Object.keys(value).sort().map(k=>[k,sorted(value[k])])):value;
+ const keyNames=sync.keyNames&&typeof sync.keyNames==='object'&&!Array.isArray(sync.keyNames)?sync.keyNames:null;
+ const keyNamesChanged=!!keyNames&&JSON.stringify(sorted(target.projectDocument?.metadata?.keyNames??{}))!==JSON.stringify(sorted(keyNames));
+ if(!profileChanged&&!nameChanged&&!keyNamesChanged)return;
  if(profileChanged){target.profiles=structuredClone(profiles);target.baseProfiles=structuredClone(profiles)}
  if(nameChanged){target.projectDocument??={};target.projectDocument.metadata??={};target.projectDocument.metadata.layerNames=structuredClone(names)}
+ if(keyNamesChanged){target.projectDocument??={};target.projectDocument.metadata??={};target.projectDocument.metadata.keyNames=structuredClone(keyNames)}
  await request('saveDraft',structuredClone(target));if(!current())return;render();
 }
 async function connect(){message('Loading your keyboard…');$('read').disabled=true;try{if(draft&&(draftSavePending||changes(draft).length)){message('Save, export, or discard your changes before refreshing the keyboard.',true);return}const snapshot=await request('read');draft=createDraft(snapshot);const profiles=await request('helperConfiguration');draft.profiles=profiles;draft.baseProfiles=structuredClone(profiles);const saved=await request('loadDraft');draft=restoreDraft(snapshot,profiles,saved);draftSavePending=false;draftSaveFailed=false;if(changes(draft).length)message('Your unsaved keyboard changes are back. Review them before saving.');else message('Connected. Choose a key to edit.');$('connection').textContent='KLAWOS connected · '+snapshot.capabilities.layers+' layers';$('read').textContent='Refresh';render();$('count').textContent=changes(draft).length;$('apply').disabled=changes(draft).length===0;$('draft-status').textContent=changes(draft).length?'Changes restored':'Keyboard loaded';await refreshSyncedSettings()}catch(e){message(e.message,true);$('connection').textContent='Keyboard not connected'}finally{$('read').disabled=false}}

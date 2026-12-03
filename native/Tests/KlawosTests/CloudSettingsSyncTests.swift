@@ -368,4 +368,88 @@ final class CloudSettingsSyncTests: XCTestCase {
         }
     }
 
+    // MARK: Key names (Mac-only button labels, synced like layer names)
+
+    func testKeyNamesRoundTripAndLegacySettingsWithoutThemStillDecode() throws {
+        let named = SharedSettings(profiles: [:], layerNames: ["Work"],
+                                   keyNames: ["0": ["key:2:1": "Claude", "encoder:0:ccw": "Quieter", "encoder:0:cw": "Louder"]])
+        XCTAssertEqual(try JSONDecoder().decode(SharedSettings.self, from: JSONEncoder().encode(named)), named)
+        let legacy = try JSONDecoder().decode(SharedSettings.self, from: Data(#"{"profiles":{},"layerNames":["Work"]}"#.utf8))
+        XCTAssertNil(legacy.keyNames)
+        XCTAssertEqual(legacy, SharedSettings(profiles: [:], layerNames: ["Work"]))
+        let encodedLegacy = String(decoding: try JSONEncoder().encode(legacy), as: UTF8.self)
+        XCTAssertFalse(encodedLegacy.contains("keyNames"), "Settings without names keep the old format")
+    }
+
+    func testLegacyRevisionFromAnOlderMacIsStillReadable() throws {
+        let (cloud, first, _) = try roots()
+        let folder = cloud.appendingPathComponent("KLAWOS Studio/Settings/\(uid)-\(definition)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let id = UUID()
+        let json = #"{"definitionHash":"\#(definition)","formatVersion":1,"id":"\#(id.uuidString)","parents":[],"settings":{"layerNames":["Old Mac"],"profiles":{}},"uid":"\#(uid)","writer":"\#(UUID().uuidString)"}"#
+        try Data(json.utf8).write(to: folder.appendingPathComponent(id.uuidString + ".json"))
+        let sync = try CloudSettingsSync(cloudRoot: cloud, localRoot: first)
+        guard case .incoming(let revision) = sync.inspect(uid: uid, definitionHash: definition,
+                                                          local: SharedSettings(profiles: [:], layerNames: [])) else {
+            return XCTFail("A revision without key names must still be accepted")
+        }
+        XCTAssertEqual(revision.settings.layerNames, ["Old Mac"])
+        XCTAssertNil(revision.settings.keyNames)
+    }
+
+    func testKeyNameChangeSyncsToTheOtherMacLikeALayerNameChange() throws {
+        let (cloud, first, second) = try roots()
+        let macA = try CloudSettingsSync(cloudRoot: cloud, localRoot: first)
+        let macB = try CloudSettingsSync(cloudRoot: cloud, localRoot: second)
+        let original = SharedSettings(profiles: [:], layerNames: ["Work"], keyNames: ["0": ["key:0:0": "Claude"]])
+        guard case .current = try macA.publish(uid: uid, definitionHash: definition, settings: original) else {
+            return XCTFail("First Mac should publish its key names")
+        }
+        guard case .incoming(let imported) = macB.inspect(uid: uid, definitionHash: definition,
+                                                           local: SharedSettings(profiles: [:], layerNames: [])) else {
+            return XCTFail("Second Mac should receive key names")
+        }
+        XCTAssertEqual(imported.settings.keyNames, ["0": ["key:0:0": "Claude"]])
+        try macB.markApplied(imported)
+        // Clearing the last name publishes an empty map, which must still reach the first Mac.
+        let cleared = SharedSettings(profiles: [:], layerNames: ["Work"], keyNames: [:])
+        guard case .current = try macB.publish(uid: uid, definitionHash: definition, settings: cleared) else {
+            return XCTFail("Second Mac should publish the cleared name")
+        }
+        guard case .incoming(let returned) = macA.inspect(uid: uid, definitionHash: definition, local: original) else {
+            return XCTFail("First Mac should receive the key-name change")
+        }
+        XCTAssertEqual(returned.settings.keyNames, [:])
+    }
+
+    func testUnsyncedLocalKeyNamesAreTreatedAsAConflictLikeLayerNames() throws {
+        let (cloud, first, second) = try roots()
+        let macA = try CloudSettingsSync(cloudRoot: cloud, localRoot: first)
+        let macB = try CloudSettingsSync(cloudRoot: cloud, localRoot: second)
+        _ = try macA.publish(uid: uid, definitionHash: definition, settings: SharedSettings(profiles: [:], layerNames: ["Work"]))
+        let local = SharedSettings(profiles: [:], layerNames: [], keyNames: ["1": ["key:3:3": "Mine"]])
+        guard case .conflict = macB.inspect(uid: uid, definitionHash: definition, local: local) else {
+            return XCTFail("Local key names must not be silently replaced")
+        }
+    }
+
+    func testInvalidKeyNamesAreRejected() throws {
+        let (cloud, first, _) = try roots()
+        let sync = try CloudSettingsSync(cloudRoot: cloud, localRoot: first)
+        let invalid: [[String: [String: String]]] = [
+            ["0": ["key:0:0": String(repeating: "A", count: 25)]], ["0": ["key:0:0": "A\0B"]], ["0": ["key:0:0": "  "]],
+            ["x": ["key:0:0": "A"]], ["0": ["mouse:1": "A"]],
+            Dictionary(uniqueKeysWithValues: (0..<17).map { (String($0), ["key:0:0": "A"]) })]
+        for names in invalid {
+            guard case .invalid = try sync.publish(uid: uid, definitionHash: definition,
+                                                   settings: SharedSettings(profiles: [:], layerNames: [], keyNames: names)) else {
+                return XCTFail("Invalid key names \(names) must be rejected")
+            }
+        }
+        guard case .current = try sync.publish(uid: uid, definitionHash: definition,
+                                               settings: SharedSettings(profiles: [:], layerNames: [],
+                                                                        keyNames: ["5": ["key:3:3": String(repeating: "B", count: 24)]])) else {
+            return XCTFail("A 24-character name is valid")
+        }
+    }
 }

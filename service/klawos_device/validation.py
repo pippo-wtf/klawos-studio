@@ -68,6 +68,23 @@ def validate_metadata(metadata):
         if (not isinstance(names,list) or len(names)>16
                 or any(not isinstance(name,str) or len(name)>80 or '\0' in name for name in names)):
             raise ValueError('Invalid layer names')
+    if 'keyNames' in metadata:
+        _validate_key_names(metadata['keyNames'])
+
+KEY_NAME_LIMIT=24
+_KEY_NAME_INPUT=re.compile(r'(key:[0-9]{1,2}:[0-9]{1,2}|encoder:[0-9]{1,2}:(ccw|cw))')
+
+def _validate_key_names(value):
+    # Shape: {"<layer index>": {"<input ID>": "name"}}. Mac-only labels; never sent to the keyboard.
+    if not isinstance(value,dict) or len(value)>16: raise ValueError('Invalid key names')
+    for layer,names in value.items():
+        if (not isinstance(layer,str) or not re.fullmatch(r'[0-9]{1,2}',layer)
+                or not isinstance(names,dict) or len(names)>64):
+            raise ValueError('Invalid key names')
+        for input_id,name in names.items():
+            if (not isinstance(input_id,str) or not _KEY_NAME_INPUT.fullmatch(input_id)
+                    or not isinstance(name,str) or not name.strip() or len(name)>KEY_NAME_LIMIT or '\0' in name):
+                raise ValueError('Invalid key names')
 
 def validate_project(document:bytes,capabilities:dict)->ValidatedProject:
     data=load_document(document)

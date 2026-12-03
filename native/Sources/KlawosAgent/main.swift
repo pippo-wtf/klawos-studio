@@ -23,7 +23,19 @@ import KlawosContracts
     }
     private func localSettings()->SharedSettings {
         SharedSettings(profiles:helper.saved?.configuration.bindings ?? [:],
-                       layerNames:settingsSync?.pendingSettings?.layerNames ?? settingsSync?.localSettings?.layerNames ?? [])
+                       layerNames:settingsSync?.pendingSettings?.layerNames ?? settingsSync?.localSettings?.layerNames ?? [],
+                       keyNames:settingsSync?.pendingSettings?.keyNames ?? settingsSync?.localSettings?.keyNames)
+    }
+    /// Mac-only key names from the saved draft (layer → input ID → name); never sent to the keyboard.
+    private func currentKeyNames()->[String:[String:String]]? {
+        let file=AgentPaths.directory.appendingPathComponent("draft.json")
+        guard let data=try? Data(contentsOf:file),
+              let draft=try? JSONSerialization.jsonObject(with:data) as? [String:Any],
+              let names=Self.keyNames(in:draft) else{return settingsSync?.localSettings?.keyNames}
+        return names
+    }
+    static func keyNames(in payload:[String:Any])->[String:[String:String]]? {
+        ((payload["projectDocument"] as? [String:Any])?["metadata"] as? [String:Any])?["keyNames"] as? [String:[String:String]]
     }
     private func currentNames()->[String] {
         let file=AgentPaths.directory.appendingPathComponent("draft.json")
@@ -64,7 +76,10 @@ import KlawosContracts
             || !equal(draft["lighting"],base["lighting"])
     }
     private func syncResult()->[String:Any] {
-        ["status":syncMessage,"layerNames":settingsSync?.localSettings?.layerNames ?? []]
+        var result:[String:Any]=["status":syncMessage,"layerNames":settingsSync?.localSettings?.layerNames ?? []]
+        // Only report key names once a Mac has synced them, so an older revision never clears local names.
+        if let keyNames=settingsSync?.localSettings?.keyNames{result["keyNames"]=keyNames}
+        return result
     }
     private var resuming=false
     private var resumeFailures=0
@@ -177,7 +192,8 @@ import KlawosContracts
             syncMessage="These Mac actions could not be synced.";return
         }
         do {
-            let settings=SharedSettings(profiles:bindings,layerNames:names ?? settingsSync.pendingSettings?.layerNames ?? settingsSync.localSettings?.layerNames ?? [])
+            let settings=SharedSettings(profiles:bindings,layerNames:names ?? settingsSync.pendingSettings?.layerNames ?? settingsSync.localSettings?.layerNames ?? [],
+                                        keyNames:Self.keyNames(in:payload) ?? settingsSync.pendingSettings?.keyNames ?? settingsSync.localSettings?.keyNames)
             switch try settingsSync.publish(uid:snapshot.identity.uid,
                                             definitionHash:snapshot.identity.definitionHash,
                                             settings:settings) {
@@ -205,7 +221,7 @@ import KlawosContracts
                   helper.saved?.uid == nil || helper.saved?.uid == snapshot.identity.uid else{
                 return ["ok":false,"error":"Save or discard pending edits, then connect the same KLAWOS keyboard before choosing settings."]
             }
-            var settings=SharedSettings(profiles:helper.saved?.configuration.bindings ?? [:],layerNames:currentNames())
+            var settings=SharedSettings(profiles:helper.saved?.configuration.bindings ?? [:],layerNames:currentNames(),keyNames:currentKeyNames())
             if choice=="otherMac" {
                 guard let other=try settingsSync.otherMacConflict(uid:snapshot.identity.uid,
                                                                    definitionHash:snapshot.identity.definitionHash),
@@ -301,7 +317,7 @@ import KlawosContracts
             if operation=="saveDraft",let result=try JSONSerialization.jsonObject(with:response) as? [String:Any],
                result["ok"] as? Bool==true,let payload=body["payload"] as? [String:Any],
                let project=payload["projectDocument"] as? [String:Any],
-               let metadata=project["metadata"] as? [String:Any],metadata["layerNames"] != nil,
+               let metadata=project["metadata"] as? [String:Any],metadata["layerNames"] != nil || metadata["keyNames"] != nil,
                let base=payload["base"],let snapshot=try? JSONDecoder().decode(Snapshot.self,from:JSONSerialization.data(withJSONObject:base)) {
                 knownIdentity=snapshot.identity
                 let installed=helper.saved?.configuration.bindings ?? [:]

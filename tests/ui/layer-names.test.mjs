@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
-import {createDraft,changes,layerNames,layerName,getControl} from '../../ui/state.mjs';
+import {createDraft,changes,layerNames,layerName,getControl,customKeyName} from '../../ui/state.mjs';
 import {keyName,buttonLabel,controlName} from '../../ui/copy.mjs';
 
 const snapshot=()=>({identity:{uid:'names'},capabilities:{layers:6},hardware:{layout:Array.from({length:6},()=>Array.from({length:4},()=>['KC_A','KC_A','KC_A','TO(0)'])),encoder_layout:Array.from({length:6},()=>[['TO(0)','TO(1)']]),settings:{}},lighting:{}});
@@ -16,7 +16,7 @@ function editor(send=async()=>({})){const elements=new Map(),timers=new Map(),re
  const get=id=>{const match=content&&descendants(content).find(n=>n.id===id);if(match)return match;if(!elements.has(id))elements.set(id,element('div'));return elements.get(id)};
  get('layer').options=Array.from({length:6},(_,i)=>({value:String(i),textContent:''}));
  const knob=element('button');knob.dataset.control='key:0:3';
- const c={draft:createDraft(snapshot()),layer:0,tab:'QMK settings',selected:'key:0:3',catalog:{keys:[{code:'TO(0)'},{code:'TO(1)'}],settings:{tabs:[]}},layerNames,layerName,changes,getControl,keyName,buttonLabel,controlName,editGeneration:0,draftSavePending:false,draftSaveFailed:false,writing:false,stopChord:null,recordingMacro:false,autosave:null,structuredClone,document,$:get,message(){},render(){},renderInspector(){},setTimeout:fn=>{timers.set(++timer,fn);return timer},clearTimeout:id=>timers.delete(id),request:async(op,value)=>{requests.push({op,value});return send(op,value)}};
+ const c={draft:createDraft(snapshot()),layer:0,tab:'QMK settings',selected:'key:0:3',catalog:{keys:[{code:'TO(0)'},{code:'TO(1)'}],settings:{tabs:[]}},layerNames,layerName,customKeyName,changes,getControl,keyName,buttonLabel,controlName,editGeneration:0,draftSavePending:false,draftSaveFailed:false,writing:false,stopChord:null,recordingMacro:false,autosave:null,structuredClone,document,$:get,message(){},render(){},renderInspector(){},setTimeout:fn=>{timers.set(++timer,fn);return timer},clearTimeout:id=>timers.delete(id),request:async(op,value)=>{requests.push({op,value});return send(op,value)}};
  vm.createContext(c);
  vm.runInContext(section('function node(', 'function keyInput(')+section('function changed(', 'function select(')+section('function controlLabel(', 'function renderInspector(')+section('function updateControlLabels(', 'function render(')+section('function renderSettings(', 'async function connect('),c);
  content=element('section');c.renderSettings(content);
