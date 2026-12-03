@@ -38,6 +38,8 @@ This beta was developed with a 15-key KLAWOS, a pressable rotary knob and six la
 
 To rename a layer, open **Keyboard settings → Layer names**, enter a name and leave the field. No **Save to keyboard** step is needed.
 
+To name a button, select it in **Keys** and type into **Name** at the top of the right panel (up to 24 characters). Names belong to the layer you are editing — the knob gets separate names for turn left, turn right and press. The name shows on the key tile and in the panel heading (for example “Claude · Key 10”). Like layer names, button names save on this Mac, sync through iCloud and travel with Export project; they are never written to the keyboard and need no **Save to keyboard**. Clear the field to remove a name.
+
 Lighting changes apply and save immediately. **Restore previous lighting** returns to the values from when you opened the Lighting page. Connecting alone does not change the keyboard.
 
 Layer switching is manual. The editing-layer selector only chooses which layer you edit; use the board's configured layer controls to change its active mode. Studio does not switch keyboard layers when you change apps.

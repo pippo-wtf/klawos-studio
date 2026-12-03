@@ -3,11 +3,18 @@ import Foundation
 public struct SharedSettings: Codable, Equatable, Sendable {
     public var profiles: [InputID: ContextBindings]
     public var layerNames: [String]
-    public init(profiles: [InputID: ContextBindings], layerNames: [String]) {
+    /// Mac-only button names: layer index → input ID → name. Optional so settings and iCloud
+    /// revisions written before key names existed still decode. Never written to the keyboard.
+    public var keyNames: [String: [String: String]]?
+    public init(profiles: [InputID: ContextBindings], layerNames: [String], keyNames: [String: [String: String]]? = nil) {
         self.profiles = profiles
         self.layerNames = layerNames
+        self.keyNames = keyNames
     }
-    public var isEmpty: Bool { profiles.isEmpty && layerNames.isEmpty }
+    public static let keyNameLimit = 24
+    public var isEmpty: Bool { profiles.isEmpty && layerNames.isEmpty && (keyNames ?? [:]).isEmpty }
+    /// True when no layer or key names are set (all labels are the defaults).
+    var hasOnlyDefaultNames: Bool { layerNames.isEmpty && (keyNames ?? [:]).isEmpty }
 }
 
 public struct SyncRevision: Codable, Sendable {
@@ -70,6 +77,17 @@ public final class CloudSettingsSync {
     private func validate(_ settings: SharedSettings) -> Bool {
         guard settings.profiles.count <= 16, settings.layerNames.count <= 16,
               settings.layerNames.allSatisfy({ $0.count <= 80 && !$0.contains("\0") }) else { return false }
+        if let keyNames = settings.keyNames {
+            guard keyNames.count <= 16 else { return false }
+            for (layer, names) in keyNames {
+                guard layer.range(of: #"^[0-9]{1,2}$"#, options: .regularExpression) != nil, names.count <= 64 else { return false }
+                for (input, name) in names {
+                    guard input.range(of: #"^(key:[0-9]{1,2}:[0-9]{1,2}|encoder:[0-9]{1,2}:(ccw|cw))$"#, options: .regularExpression) != nil,
+                          !name.trimmingCharacters(in: .whitespaces).isEmpty,
+                          name.count <= SharedSettings.keyNameLimit, !name.contains("\0") else { return false }
+                }
+            }
+        }
         for (input, value) in settings.profiles {
             guard input.range(of: #"^key:[0-9]{1,2}:[0-9]{1,2}$"#, options: .regularExpression) != nil,
                   Set(value.keys).isSubset(of: ["default", "overrides"]),
@@ -156,7 +174,7 @@ public final class CloudSettingsSync {
             if newest.settings == local { return .current }
             if let previous = state.settings {
                 guard previous == local else { return .conflict }
-            } else if !local.isEmpty && !(local.profiles == newest.settings.profiles && local.layerNames.isEmpty) { return .conflict }
+            } else if !local.isEmpty && !(local.profiles == newest.settings.profiles && local.hasOnlyDefaultNames) { return .conflict }
             return .incoming(newest)
         } catch { return .invalid }
     }

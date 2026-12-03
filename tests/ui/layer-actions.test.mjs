@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
 import {layerActionOptions,selectedLayerAction,parseLayerAction} from '../../ui/layer-actions.mjs';
-import {createDraft,setControl,getControl,changes,controlIDs,layerNames,layerName} from '../../ui/state.mjs';
+import {createDraft,setControl,getControl,changes,controlIDs,layerNames,layerName,customKeyName,setCustomKeyName} from '../../ui/state.mjs';
 import {setKeyboardBinding} from '../../ui/binding-actions.mjs';
 import {keyName,buttonBinding} from '../../ui/copy.mjs';
 const names=['Work','Dota','Wardogs','Drawing','Layer 5','Layer 6'];
@@ -49,7 +49,7 @@ function inspector(layer,id,value){
  draft.projectDocument={metadata:{layerNames:names}};setControl(draft,layer,id,value);
  const element=(tag,textContent='')=>({tag,textContent,children:[],append(...items){this.children.push(...items)},replaceChildren(...items){this.children=items},setAttribute(){}});
  const aside=element('aside'),notices=[];
- const c={draft,layer,selected:id,tab:'Keymap',catalog:{keys:catalog},layerNames,layerName,layerActionOptions,selectedLayerAction,parseLayerAction,keyName,buttonBinding,getControl,setControl,
+ const c={draft,layer,selected:id,tab:'Keymap',catalog:{keys:catalog},layerNames,layerName,customKeyName,setCustomKeyName,keyNameLimit:24,input:value=>Object.assign(element('input',value),{dataset:{}}),layerActionOptions,selectedLayerAction,parseLayerAction,keyName,buttonBinding,getControl,setControl,
   node:element,$:()=>aside,document:{querySelector:()=>({classList:{toggle(){}}})},controlLabel:x=>x,displayControl:()=>keyName(getControl(draft,layer,id),names,catalog),displayKey:x=>keyName(x,names,catalog),
   actionEditor:(parent,options)=>options.keyboardEditor(parent,getControl(draft,layer,id),code=>{setControl(draft,layer,id,code);options.changed()}),
   label:(title,field,parent)=>{parent.append(element('span',title),field);return field},keyInput:value=>element('input',value),recordShortcut(){},actionRow:parent=>parent,button(){},changed(){},updateControlLabels(){},message:text=>notices.push(text),stopChord:null};

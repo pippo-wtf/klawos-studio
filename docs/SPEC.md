@@ -62,7 +62,7 @@ The center shows the KLAWOS model with top/angled presets, drag rotation, bounde
 
 Layers 0–2 display Work, Dota, Wardogs. Layers 3–5 remain editable and can be named. Names and icons are app metadata. Changing a name never changes a hardware layer index. The editor's selected layer is not labelled as the currently active hardware layer unless an authoritative device signal proves it; ordinary Vial layer selection only selects which map is being edited.
 
-The Keys inspector labels the layer being edited. Its layer-action picker offers Switch to, Hold, Toggle and Set default layer using the displayed layer names; encoder rotation omits Hold. Advanced key entry remains available. The knob's existing per-layer cycle stays unchanged unless explicitly reassigned inside Change knob assignment, with a warning. Assignments follow the normal draft and Save to keyboard flow.
+The Keys inspector starts with an optional per-layer **Name** field (max 24 characters, NUL stripped, trimmed; empty removes it) stored in `projectDocument.metadata.keyNames` as `{"<layer>": {"<inputID>": "name"}}`. Names show on key tiles (name large, action small) and as the heading "Name · Key N", never on the 3D board; they sync like layer names and are never written to the keyboard. The Keys inspector labels the layer being edited. Its layer-action picker offers Switch to, Hold, Toggle and Set default layer using the displayed layer names; encoder rotation omits Hold. Advanced key entry remains available. The knob's existing per-layer cycle stays unchanged unless explicitly reassigned inside Change knob assignment, with a warning. Assignments follow the normal draft and Save to keyboard flow.
 
 ### Editing and applying
 
